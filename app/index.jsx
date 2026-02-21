@@ -3,16 +3,16 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
-    Animated,
-    Image,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  Animated,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 
 export default function HomeScreen() {
@@ -188,7 +188,7 @@ export default function HomeScreen() {
           >
             <TextInput
               placeholder="What's on your mind?"
-              placeholderTextColor="#B0A79E"
+              placeholderTextColor="#D1D5DB"  // ← Softer placeholder color
               multiline
               style={styles.input}
               value={currentThought}
@@ -279,16 +279,17 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   title: {
-    fontFamily: 'Nunito',
-    fontSize: 18,
-    color: '#8A8177',
+    fontFamily: 'Poppins-Light',  // ← Changed from 'Nunito'
+    fontSize: 24,                  // ← Slightly bigger
+    color: '#6B7280',             // ← Softer gray like the design
     marginBottom: 4,
     textAlign: 'center',
+    fontWeight: '600',            // ← Light weight
   },
   date: {
-    fontFamily: 'Nunito',
+    fontFamily: 'Poppins-Light',  // ← Changed
     fontSize: 14,
-    color: '#A39A90',
+    color: '#9CA3AF',             // ← Lighter gray
     marginBottom: 20,
     textAlign: 'center',
   },
@@ -320,11 +321,12 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     marginBottom: 20,
   },
+  // Change the input placeholder and text
   input: {
-    fontFamily: 'Nunito',
+    fontFamily: 'Poppins-Light',  // ← Changed from 'Nunito'
     fontSize: 16,
     lineHeight: 24,
-    color: '#5A5148',
+    color: '#6B7280',             // ← Softer color
     minHeight: 120,
     textAlignVertical: 'top',
     textAlign: 'center',
