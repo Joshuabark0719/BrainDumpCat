@@ -4,41 +4,43 @@ import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   Animated,
-  Pressable,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
-import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
-
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+import Svg, { Defs, Path, Stop, LinearGradient as SvgLinearGradient } from 'react-native-svg';
 
 export default function ZenMode() {
   const router = useRouter();
+  const [isActive, setIsActive] = useState(false);
   const [breathingPhase, setBreathingPhase] = useState('ready');
-  const [isBreathing, setIsBreathing] = useState(false);
-  const [phaseTimer, setPhaseTimer] = useState(0);
-  const [totalDuration, setTotalDuration] = useState(0);
+  const [totalSeconds, setTotalSeconds] = useState(0);
   const [cyclesCompleted, setCyclesCompleted] = useState(0);
   const [showCompletion, setShowCompletion] = useState(false);
   const [totalSessions, setTotalSessions] = useState(0);
 
-  const circleScale = useRef(new Animated.Value(1)).current;
-  const centerDotOpacity = useRef(new Animated.Value(1)).current;
-  const borderGlow = useRef(new Animated.Value(0.2)).current;
+  const ringScale = useRef(new Animated.Value(1)).current;
+  const ringOpacity = useRef(new Animated.Value(0.3)).current;
   
-  const breathingIntervalRef = useRef(null);
-  const phaseIntervalRef = useRef(null);
+  const animationRef = useRef(null);
   const totalTimerRef = useRef(null);
 
   useEffect(() => {
     loadSessionCount();
     return () => {
-      // Cleanup on unmount
-      clearAllIntervals();
+      clearAllTimers();
     };
   }, []);
+
+  useEffect(() => {
+    if (isActive) {
+      startTotalTimer();
+      runBreathingCycle();
+    } else {
+      clearAllTimers();
+    }
+  }, [isActive]);
 
   const loadSessionCount = async () => {
     try {
@@ -51,195 +53,110 @@ export default function ZenMode() {
     }
   };
 
-  const clearAllIntervals = () => {
-    if (breathingIntervalRef.current) {
-      clearInterval(breathingIntervalRef.current);
-    }
-    if (phaseIntervalRef.current) {
-      clearInterval(phaseIntervalRef.current);
+  const clearAllTimers = () => {
+    if (animationRef.current) {
+      clearTimeout(animationRef.current);
     }
     if (totalTimerRef.current) {
       clearInterval(totalTimerRef.current);
     }
   };
 
-  const handlePressIn = () => {
-    // User pressed - start breathing
-    setIsBreathing(true);
-    setTotalDuration(0);
-    startBreathingCycle();
-    
-    // Start total session timer
+  const startTotalTimer = () => {
     totalTimerRef.current = setInterval(() => {
-      setTotalDuration(prev => prev + 1);
+      setTotalSeconds(prev => prev + 1);
     }, 1000);
   };
 
-  const handlePressOut = async () => {
-    // User released - stop breathing
-    setIsBreathing(false);
-    clearAllIntervals();
-    
-    // Reset animations
-    Animated.parallel([
-      Animated.timing(circleScale, {
-        toValue: 1,
-        duration: 500,
-        useNativeDriver: true,
-      }),
-      Animated.timing(borderGlow, {
-        toValue: 0.2,
-        duration: 500,
-        useNativeDriver: false,
-      }),
-    ]).start();
+  const toggleBreathing = () => {
+    if (!isActive) {
+      setIsActive(true);
+      setTotalSeconds(0);
+      setCyclesCompleted(0);
+    } else {
+      setIsActive(false);
+    }
+  };
 
-    // Show completion if session was long enough (at least 12 seconds = 1 cycle)
-    if (totalDuration >= 12) {
+  const handleFinish = async () => {
+    setIsActive(false);
+    clearAllTimers();
+    
+    if (totalSeconds >= 12) {
       const newTotal = totalSessions + 1;
       await AsyncStorage.setItem('zenSessionsCompleted', newTotal.toString());
       setTotalSessions(newTotal);
       setShowCompletion(true);
     } else {
-      // Reset to ready state
-      setBreathingPhase('ready');
-      setPhaseTimer(0);
-      setCyclesCompleted(0);
+      router.back();
     }
   };
 
-  const startBreathingCycle = () => {
-    runBreathingSequence();
+  const runBreathingCycle = () => {
+    breatheIn();
   };
 
-  const runBreathingSequence = () => {
-    // Inhale phase - 4 seconds
+  const breatheIn = () => {
+    if (!isActive) return;
     setBreathingPhase('inhale');
-    setPhaseTimer(4);
-    
-    // Countdown timer for phase
-    let timeLeft = 4;
-    phaseIntervalRef.current = setInterval(() => {
-      timeLeft -= 1;
-      setPhaseTimer(timeLeft);
-      if (timeLeft <= 0) {
-        clearInterval(phaseIntervalRef.current);
-      }
-    }, 1000);
 
-    // Border brightens
-    Animated.timing(borderGlow, {
-      toValue: 1,
-      duration: 4000,
-      useNativeDriver: false,
-    }).start();
-
-    // Circle expands
     Animated.parallel([
-      Animated.timing(circleScale, {
-        toValue: 1.6,
+      Animated.timing(ringScale, {
+        toValue: 1.15,
         duration: 4000,
         useNativeDriver: true,
       }),
-      Animated.sequence([
-        Animated.timing(centerDotOpacity, {
-          toValue: 0.3,
-          duration: 2000,
-          useNativeDriver: true,
-        }),
-        Animated.timing(centerDotOpacity, {
-          toValue: 1,
-          duration: 2000,
-          useNativeDriver: true,
-        }),
-      ]),
-    ]).start(() => {
-      // Hold-in phase - 2 seconds
-      setBreathingPhase('hold-in');
-      setPhaseTimer(2);
-      
-      let holdTime = 2;
-      phaseIntervalRef.current = setInterval(() => {
-        holdTime -= 1;
-        setPhaseTimer(holdTime);
-        if (holdTime <= 0) {
-          clearInterval(phaseIntervalRef.current);
-        }
-      }, 1000);
+      Animated.timing(ringOpacity, {
+        toValue: 0.8,
+        duration: 4000,
+        useNativeDriver: true,
+      }),
+    ]).start();
 
-      Animated.timing(borderGlow, {
-        toValue: 0.9,
-        duration: 2000,
-        useNativeDriver: false,
-      }).start();
+    animationRef.current = setTimeout(() => {
+      if (isActive) holdIn();
+    }, 4000);
+  };
 
-      setTimeout(() => {
-        // Exhale phase - 4 seconds
-        setBreathingPhase('exhale');
-        setPhaseTimer(4);
-        
-        let exhaleTime = 4;
-        phaseIntervalRef.current = setInterval(() => {
-          exhaleTime -= 1;
-          setPhaseTimer(exhaleTime);
-          if (exhaleTime <= 0) {
-            clearInterval(phaseIntervalRef.current);
-          }
-        }, 1000);
+  const holdIn = () => {
+    if (!isActive) return;
+    setBreathingPhase('hold');
 
-        Animated.timing(borderGlow, {
-          toValue: 0.3,
-          duration: 4000,
-          useNativeDriver: false,
-        }).start();
+    animationRef.current = setTimeout(() => {
+      if (isActive) breatheOut();
+    }, 2000);
+  };
 
-        Animated.parallel([
-          Animated.timing(circleScale, {
-            toValue: 1,
-            duration: 4000,
-            useNativeDriver: true,
-          }),
-          Animated.sequence([
-            Animated.timing(centerDotOpacity, {
-              toValue: 0.3,
-              duration: 2000,
-              useNativeDriver: true,
-            }),
-            Animated.timing(centerDotOpacity, {
-              toValue: 1,
-              duration: 2000,
-              useNativeDriver: true,
-            }),
-          ]),
-        ]).start(() => {
-          // Hold-out phase - 2 seconds
-          setBreathingPhase('hold-out');
-          setPhaseTimer(2);
-          
-          let holdOutTime = 2;
-          phaseIntervalRef.current = setInterval(() => {
-            holdOutTime -= 1;
-            setPhaseTimer(holdOutTime);
-            if (holdOutTime <= 0) {
-              clearInterval(phaseIntervalRef.current);
-            }
-          }, 1000);
+  const breatheOut = () => {
+    if (!isActive) return;
+    setBreathingPhase('exhale');
 
-          Animated.timing(borderGlow, {
-            toValue: 0.2,
-            duration: 2000,
-            useNativeDriver: false,
-          }).start();
+    Animated.parallel([
+      Animated.timing(ringScale, {
+        toValue: 1,
+        duration: 4000,
+        useNativeDriver: true,
+      }),
+      Animated.timing(ringOpacity, {
+        toValue: 0.3,
+        duration: 4000,
+        useNativeDriver: true,
+      }),
+    ]).start();
 
-          setTimeout(() => {
-            setCyclesCompleted(prev => prev + 1);
-            if (isBreathing) {
-              runBreathingSequence(); // Continue loop
-            }
-          }, 2000);
-        });
-      }, 2000);
-    });
+    animationRef.current = setTimeout(() => {
+      if (isActive) holdOut();
+    }, 4000);
+  };
+
+  const holdOut = () => {
+    if (!isActive) return;
+    setBreathingPhase('hold');
+
+    animationRef.current = setTimeout(() => {
+      setCyclesCompleted(prev => prev + 1);
+      if (isActive) breatheIn();
+    }, 2000);
   };
 
   const formatTime = (seconds) => {
@@ -248,36 +165,12 @@ export default function ZenMode() {
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const getBreathingText = () => {
-    switch (breathingPhase) {
-      case 'ready':
-        return { main: 'READY', sub: 'Press and hold to breathe' };
-      case 'inhale':
-        return { main: 'BREATHE IN', sub: `${phaseTimer}s` };
-      case 'hold-in':
-        return { main: 'HOLD', sub: `${phaseTimer}s` };
-      case 'exhale':
-        return { main: 'BREATHE OUT', sub: `${phaseTimer}s` };
-      case 'hold-out':
-        return { main: 'HOLD', sub: `${phaseTimer}s` };
-      default:
-        return { main: 'BREATHE', sub: '' };
-    }
-  };
-
-  const breathingText = getBreathingText();
-
-  const borderColor = borderGlow.interpolate({
-    inputRange: [0.2, 1],
-    outputRange: ['rgba(184, 153, 104, 0.2)', 'rgba(212, 184, 150, 1)'],
-  });
-
   const finishCompletion = () => {
     setShowCompletion(false);
-    setBreathingPhase('ready');
-    setPhaseTimer(0);
+    setTotalSeconds(0);
     setCyclesCompleted(0);
-    setTotalDuration(0);
+    setBreathingPhase('ready');
+    router.back();
   };
 
   if (showCompletion) {
@@ -289,24 +182,19 @@ export default function ZenMode() {
       >
         <View style={styles.completionContainer}>
           <Text style={styles.completionEmoji}>✨</Text>
-          <Text style={styles.completionTitle}>Well Done</Text>
+          <Text style={styles.completionTitle}>Well done</Text>
+          <Text style={styles.completionTime}>{formatTime(totalSeconds)}</Text>
           <Text style={styles.completionSubtitle}>
-            {formatTime(totalDuration)} of mindful breathing
-          </Text>
-          <Text style={styles.completionSubtitle}>
-            {cyclesCompleted} cycles completed
+            {cyclesCompleted} breathing cycles
           </Text>
           
           <View style={styles.statsContainer}>
-            <Text style={styles.statsLabel}>Total Sessions</Text>
+            <Text style={styles.statsLabel}>TOTAL SESSIONS</Text>
             <Text style={styles.statsNumber}>{totalSessions}</Text>
           </View>
 
-          <TouchableOpacity
-            onPress={finishCompletion}
-            style={styles.doneButton}
-          >
-            <Text style={styles.doneButtonText}>Done</Text>
+          <TouchableOpacity onPress={finishCompletion} style={styles.doneButton}>
+            <Text style={styles.doneButtonText}>Continue</Text>
           </TouchableOpacity>
         </View>
       </LinearGradient>
@@ -319,90 +207,72 @@ export default function ZenMode() {
       locations={[0, 1]}
       style={styles.container}
     >
-      {/* Illuminating Border */}
-      <Animated.View 
-        style={[
-          styles.borderFrame,
-          {
-            borderColor: borderColor,
-            shadowColor: borderColor,
-            shadowOpacity: 0.6,
-          }
-        ]} 
-      />
+      {/* Top Section */}
+      <View style={styles.topSection}>
+        {/* X Button */}
+        <TouchableOpacity onPress={handleFinish} style={styles.closeButton}>
+          <Text style={styles.closeIcon}>✕</Text>
+        </TouchableOpacity>
 
-      {/* Exit Button */}
-      <TouchableOpacity onPress={() => router.back()} style={styles.exitButton}>
-        <Text style={styles.exitText}>✕</Text>
-      </TouchableOpacity>
+        {/* Title */}
+        <Text style={styles.pageTitle}>Take a Deep Breath</Text>
+      </View>
 
-      {/* Session Timer */}
-      {isBreathing && (
-        <View style={styles.timerContainer}>
-          <Text style={styles.timerText}>{formatTime(totalDuration)}</Text>
+      {/* Center Breathing Section */}
+      <View style={styles.centerSection}>
+        {/* Breathing Circle with Ring */}
+        <View style={styles.breathingContainer}>
+          {/* Animated Ring */}
+          <Animated.View
+            style={[
+              styles.breathingRing,
+              {
+                transform: [{ scale: ringScale }],
+                opacity: ringOpacity,
+              },
+            ]}
+          />
+
+          {/* Play/Pause Button */}
+          <TouchableOpacity onPress={toggleBreathing} style={styles.playButton}>
+            {!isActive ? (
+              // Play Icon
+              <Svg width="32" height="32" viewBox="0 0 32 32">
+                <Defs>
+                  <SvgLinearGradient id="playGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <Stop offset="0%" stopColor="#A8C5C5" />
+                    <Stop offset="100%" stopColor="#7FA9A9" />
+                  </SvgLinearGradient>
+                </Defs>
+                <Path
+                  d="M10 6 L26 16 L10 26 Z"
+                  fill="url(#playGradient)"
+                />
+              </Svg>
+            ) : (
+              // Pause Icon
+              <Svg width="32" height="32" viewBox="0 0 32 32">
+                <Defs>
+                  <SvgLinearGradient id="pauseGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <Stop offset="0%" stopColor="#A8C5C5" />
+                    <Stop offset="100%" stopColor="#7FA9A9" />
+                  </SvgLinearGradient>
+                </Defs>
+                <Path d="M10 6 L14 6 L14 26 L10 26 Z" fill="url(#pauseGradient)" />
+                <Path d="M18 6 L22 6 L22 26 L18 26 Z" fill="url(#pauseGradient)" />
+              </Svg>
+            )}
+          </TouchableOpacity>
         </View>
-      )}
 
-      {/* Cycles Counter */}
-      {isBreathing && cyclesCompleted > 0 && (
-        <View style={styles.cyclesContainer}>
-          <Text style={styles.cyclesText}>{cyclesCompleted}</Text>
-          <Text style={styles.cyclesLabel}>cycles</Text>
-        </View>
-      )}
-
-      {/* Pressable Breathing Area - Centered */}
-      <Pressable 
-        onPressIn={handlePressIn}
-        onPressOut={handlePressOut}
-        style={styles.breathingArea}
-      >
-        <View style={styles.circleContainer}>
-          <Svg height="500" width="500" style={styles.svg} viewBox="0 0 500 500">
-            <Defs>
-              <RadialGradient id="circleGradient" cx="50%" cy="50%">
-                <Stop offset="0%" stopColor="#D4B896" stopOpacity="1" />
-                <Stop offset="50%" stopColor="#B89968" stopOpacity="1" />
-                <Stop offset="100%" stopColor="#A08050" stopOpacity="0.9" />
-              </RadialGradient>
-              
-              <RadialGradient id="glowGradient" cx="50%" cy="50%">
-                <Stop offset="0%" stopColor="#F5E6D3" stopOpacity="0" />
-                <Stop offset="40%" stopColor="#D4B896" stopOpacity="0.3" />
-                <Stop offset="70%" stopColor="#B89968" stopOpacity="0.2" />
-                <Stop offset="100%" stopColor="#A08050" stopOpacity="0" />
-              </RadialGradient>
-            </Defs>
-
-            <Circle cx="250" cy="250" r="220" fill="url(#glowGradient)" opacity="0.6" />
-            <Circle cx="250" cy="250" r="190" fill="url(#glowGradient)" opacity="0.8" />
-
-            <AnimatedCircle
-              cx="250"
-              cy="250"
-              r="150"
-              fill="url(#circleGradient)"
-              scale={circleScale}
-            />
-          </Svg>
-
-          <Animated.View style={[styles.centerDot, { opacity: centerDotOpacity }]} />
-
-          {/* Center Text */}
-          <View style={styles.centerTextContainer}>
-            <Text style={styles.mainText}>{breathingText.main}</Text>
-            <Text style={styles.subText}>{breathingText.sub}</Text>
+        {/* Heading Section */}
+        <View style={styles.headingSection}>
+          <View style={styles.headingRow}>
+            <Text style={styles.mainHeading}>Relax</Text>
+            <Text style={styles.arrowIcon}>›</Text>
           </View>
+          <Text style={styles.subtitle}>Quiet your mind and relieve stress</Text>
         </View>
-      </Pressable>
-
-      {/* Bottom Instruction */}
-      <View style={styles.bottomContainer}>
-        {!isBreathing ? (
-          <Text style={styles.instructionText}>Press and hold the circle</Text>
-        ) : (
-          <Text style={styles.instructionText}>Release to stop</Text>
-        )}
       </View>
     </LinearGradient>
   );
@@ -412,133 +282,103 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  borderFrame: {
-    position: 'absolute',
-    top: 15,
-    left: 15,
-    right: 15,
-    bottom: 15,
-    borderWidth: 2.5,
-    borderRadius: 35,
-    borderColor: 'rgba(184, 153, 104, 0.2)',
-    shadowOffset: { width: 0, height: 0 },
-    shadowRadius: 15,
+  topSection: {
+    paddingTop: 60,
+    paddingHorizontal: 24,
+    alignItems: 'center',
   },
-  exitButton: {
+  closeButton: {
     position: 'absolute',
-    top: 50,
-    left: 30,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    left: 24,
+    top: 60,
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: 'rgba(107, 91, 71, 0.25)',
     justifyContent: 'center',
     alignItems: 'center',
-    zIndex: 10,
   },
-  exitText: {
-    fontSize: 20,
-    color: '#8A7055',
+  closeIcon: {
+    fontSize: 22,
+    color: '#FFFFFF',
     fontWeight: '300',
   },
-  timerContainer: {
-    position: 'absolute',
-    top: 50,
-    alignSelf: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 20,
-    zIndex: 10,
-  },
-  timerText: {
-    fontFamily: 'Poppins-Regular',
-    fontSize: 18,
-    color: '#8A7055',
-    fontWeight: '500',
-  },
-  cyclesContainer: {
-    position: 'absolute',
-    top: 50,
-    right: 30,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 20,
-    alignItems: 'center',
-    zIndex: 10,
-  },
-  cyclesText: {
-    fontFamily: 'Poppins-SemiBold',
-    fontSize: 20,
-    color: '#8A7055',
-    fontWeight: '600',
-  },
-  cyclesLabel: {
+  pageTitle: {
     fontFamily: 'Poppins-Light',
-    fontSize: 10,
-    color: '#8A7055',
-    opacity: 0.8,
-    marginTop: -2,
+    fontSize: 26,
+    color: '#6B5B47',
+    fontWeight: '300',
+    marginTop: 8,
+    letterSpacing: 0.5,
   },
-  breathingArea: {
+  
+  // Center Breathing Section
+  centerSection: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  circleContainer: {
-    width: 500,
-    height: 500,
+  breathingContainer: {
+    width: 280,
+    height: 280,
     justifyContent: 'center',
     alignItems: 'center',
+    marginBottom: 50,
   },
-  svg: {
+  breathingRing: {
     position: 'absolute',
+    width: 280,
+    height: 280,
+    borderRadius: 140,
+    borderWidth: 2,
+    borderColor: '#A8C5C5',
   },
-  centerDot: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
+  playButton: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
     backgroundColor: '#FFFFFF',
-    position: 'absolute',
-    shadowColor: '#B89968',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.4,
-    shadowRadius: 6,
-  },
-  centerTextContainer: {
-    position: 'absolute',
+    justifyContent: 'center',
     alignItems: 'center',
-  },
-  mainText: {
-    fontFamily: 'Poppins-Light',
-    fontSize: 28,
-    color: '#6B5B47',
-    fontWeight: '300',
-    letterSpacing: 2,
-    marginBottom: 4,
-  },
-  subText: {
-    fontFamily: 'Poppins-Regular',
-    fontSize: 40,
-    color: '#8A7055',
-    fontWeight: '600',
-  },
-  bottomContainer: {
-    position: 'absolute',
-    bottom: 80,
-    width: '100%',
-    alignItems: 'center',
-  },
-  instructionText: {
-    fontFamily: 'Poppins-Light',
-    fontSize: 14,
-    color: '#8A7055',
-    opacity: 0.7,
-    letterSpacing: 0.5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    elevation: 6,
   },
   
-  // Completion screen
+  // Heading Section
+  headingSection: {
+    alignItems: 'center',
+  },
+  headingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  mainHeading: {
+    fontFamily: 'Poppins-Light',
+    fontSize: 42,
+    color: '#FFFFFF',
+    fontWeight: '300',
+    letterSpacing: 1,
+  },
+  arrowIcon: {
+    fontSize: 48,
+    color: 'rgba(255, 255, 255, 0.6)',
+    marginLeft: 12,
+    fontWeight: '200',
+  },
+  subtitle: {
+    fontFamily: 'Poppins-Light',
+    fontSize: 16,
+    color: 'rgba(255, 255, 255, 0.85)',
+    fontWeight: '300',
+    letterSpacing: 0.3,
+    textAlign: 'center',
+  },
+  
+  // Completion Screen
   completionContainer: {
     flex: 1,
     justifyContent: 'center',
@@ -546,66 +386,66 @@ const styles = StyleSheet.create({
     paddingHorizontal: 40,
   },
   completionEmoji: {
-    fontSize: 80,
-    marginBottom: 24,
+    fontSize: 72,
+    marginBottom: 20,
   },
   completionTitle: {
-    fontFamily: 'Poppins-SemiBold',
-    fontSize: 36,
+    fontFamily: 'Poppins-Regular',
+    fontSize: 32,
     color: '#6B5B47',
+    fontWeight: '400',
+    marginBottom: 8,
+  },
+  completionTime: {
+    fontFamily: 'Poppins-SemiBold',
+    fontSize: 48,
+    color: '#B89968',
     fontWeight: '600',
-    marginBottom: 16,
+    marginBottom: 8,
   },
   completionSubtitle: {
     fontFamily: 'Poppins-Light',
     fontSize: 16,
     color: '#8A7055',
-    textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: 40,
   },
   statsContainer: {
-    backgroundColor: 'rgba(255, 255, 255, 0.6)',
-    paddingHorizontal: 50,
-    paddingVertical: 28,
-    borderRadius: 24,
+    backgroundColor: 'rgba(255, 255, 255, 0.5)',
+    paddingHorizontal: 48,
+    paddingVertical: 24,
+    borderRadius: 20,
     alignItems: 'center',
-    marginTop: 30,
     marginBottom: 40,
-    shadowColor: '#B89968',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
   },
   statsLabel: {
     fontFamily: 'Poppins-Regular',
-    fontSize: 12,
+    fontSize: 11,
     color: '#8A7055',
+    letterSpacing: 1,
     marginBottom: 8,
-    textTransform: 'uppercase',
-    letterSpacing: 1.5,
     opacity: 0.8,
   },
   statsNumber: {
     fontFamily: 'Poppins-SemiBold',
-    fontSize: 56,
+    fontSize: 52,
     color: '#6B5B47',
     fontWeight: '600',
   },
   doneButton: {
     backgroundColor: '#B89968',
-    paddingHorizontal: 56,
-    paddingVertical: 18,
-    borderRadius: 30,
+    paddingHorizontal: 48,
+    paddingVertical: 16,
+    borderRadius: 28,
     shadowColor: '#B89968',
-    shadowOffset: { width: 0, height: 6 },
+    shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
-    shadowRadius: 12,
+    shadowRadius: 10,
   },
   doneButtonText: {
     fontFamily: 'Poppins-SemiBold',
-    fontSize: 18,
+    fontSize: 16,
     color: '#FFFFFF',
     fontWeight: '600',
-    letterSpacing: 1,
+    letterSpacing: 0.5,
   },
 });
