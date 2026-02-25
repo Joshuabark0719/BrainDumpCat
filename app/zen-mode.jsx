@@ -15,6 +15,7 @@ export default function ZenMode() {
   const router = useRouter();
   const [isActive, setIsActive] = useState(false);
   const [breathingPhase, setBreathingPhase] = useState('ready');
+  const [phaseTimer, setPhaseTimer] = useState(0);
   const [totalSeconds, setTotalSeconds] = useState(0);
   const [cyclesCompleted, setCyclesCompleted] = useState(0);
   const [showCompletion, setShowCompletion] = useState(false);
@@ -24,6 +25,7 @@ export default function ZenMode() {
   const ringOpacity = useRef(new Animated.Value(0.3)).current;
   
   const animationRef = useRef(null);
+  const timerIntervalRef = useRef(null);
   const totalTimerRef = useRef(null);
 
   useEffect(() => {
@@ -56,6 +58,9 @@ export default function ZenMode() {
   const clearAllTimers = () => {
     if (animationRef.current) {
       clearTimeout(animationRef.current);
+    }
+    if (timerIntervalRef.current) {
+      clearInterval(timerIntervalRef.current);
     }
     if (totalTimerRef.current) {
       clearInterval(totalTimerRef.current);
@@ -99,6 +104,17 @@ export default function ZenMode() {
   const breatheIn = () => {
     if (!isActive) return;
     setBreathingPhase('inhale');
+    setPhaseTimer(4);
+
+    // Countdown timer
+    let time = 4;
+    timerIntervalRef.current = setInterval(() => {
+      time--;
+      setPhaseTimer(time);
+      if (time <= 0) {
+        clearInterval(timerIntervalRef.current);
+      }
+    }, 1000);
 
     Animated.parallel([
       Animated.timing(ringScale, {
@@ -121,48 +137,72 @@ export default function ZenMode() {
   const holdIn = () => {
     if (!isActive) return;
     setBreathingPhase('hold');
+    setPhaseTimer(7);
+
+    let time = 7;
+    timerIntervalRef.current = setInterval(() => {
+      time--;
+      setPhaseTimer(time);
+      if (time <= 0) {
+        clearInterval(timerIntervalRef.current);
+      }
+    }, 1000);
 
     animationRef.current = setTimeout(() => {
       if (isActive) breatheOut();
-    }, 2000);
+    }, 7000);
   };
 
   const breatheOut = () => {
     if (!isActive) return;
     setBreathingPhase('exhale');
+    setPhaseTimer(8);
+
+    let time = 8;
+    timerIntervalRef.current = setInterval(() => {
+      time--;
+      setPhaseTimer(time);
+      if (time <= 0) {
+        clearInterval(timerIntervalRef.current);
+      }
+    }, 1000);
 
     Animated.parallel([
       Animated.timing(ringScale, {
         toValue: 1,
-        duration: 4000,
+        duration: 8000,
         useNativeDriver: true,
       }),
       Animated.timing(ringOpacity, {
         toValue: 0.3,
-        duration: 4000,
+        duration: 8000,
         useNativeDriver: true,
       }),
     ]).start();
 
     animationRef.current = setTimeout(() => {
-      if (isActive) holdOut();
-    }, 4000);
-  };
-
-  const holdOut = () => {
-    if (!isActive) return;
-    setBreathingPhase('hold');
-
-    animationRef.current = setTimeout(() => {
       setCyclesCompleted(prev => prev + 1);
       if (isActive) breatheIn();
-    }, 2000);
+    }, 8000);
   };
 
   const formatTime = (seconds) => {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
     return `${mins}:${secs.toString().padStart(2, '0')}`;
+  };
+
+  const getPhaseInstruction = () => {
+    switch (breathingPhase) {
+      case 'inhale':
+        return 'BREATHE IN';
+      case 'hold':
+        return 'HOLD';
+      case 'exhale':
+        return 'BREATHE OUT';
+      default:
+        return 'TAP TO START';
+    }
   };
 
   const finishCompletion = () => {
@@ -263,6 +303,14 @@ export default function ZenMode() {
               </Svg>
             )}
           </TouchableOpacity>
+
+          {/* Live Phase Instruction */}
+          {isActive && (
+            <View style={styles.instructionContainer}>
+              <Text style={styles.phaseInstruction}>{getPhaseInstruction()}</Text>
+              <Text style={styles.phaseCounter}>{phaseTimer}</Text>
+            </View>
+          )}
         </View>
 
         {/* Heading Section */}
@@ -272,6 +320,18 @@ export default function ZenMode() {
             <Text style={styles.arrowIcon}>›</Text>
           </View>
           <Text style={styles.subtitle}>Quiet your mind and relieve stress</Text>
+        </View>
+      </View>
+
+      {/* Bottom Section - Technique */}
+      <View style={styles.bottomSection}>
+        <View style={styles.techniqueSection}>
+          <Text style={styles.techniqueLabel}>Technique:</Text>
+          <View style={styles.techniqueRow}>
+            <Text style={styles.techniqueName}>4-7-8 Breathing</Text>
+            <Text style={styles.infoIcon}>ⓘ</Text>
+          </View>
+          <View style={styles.techniqueDivider} />
         </View>
       </View>
     </LinearGradient>
@@ -347,6 +407,27 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   
+  // Live Instructions
+  instructionContainer: {
+    position: 'absolute',
+    alignItems: 'center',
+    top: -60,
+  },
+  phaseInstruction: {
+    fontFamily: 'Poppins-Light',
+    fontSize: 20,
+    color: '#6B5B47',
+    fontWeight: '300',
+    letterSpacing: 2,
+    marginBottom: 4,
+  },
+  phaseCounter: {
+    fontFamily: 'Poppins-SemiBold',
+    fontSize: 48,
+    color: '#8A7055',
+    fontWeight: '600',
+  },
+  
   // Heading Section
   headingSection: {
     alignItems: 'center',
@@ -376,6 +457,42 @@ const styles = StyleSheet.create({
     fontWeight: '300',
     letterSpacing: 0.3,
     textAlign: 'center',
+  },
+  
+  // Bottom Section
+  bottomSection: {
+    paddingBottom: 60,
+    alignItems: 'center',
+  },
+  techniqueSection: {
+    alignItems: 'center',
+  },
+  techniqueLabel: {
+    fontFamily: 'Poppins-Light',
+    fontSize: 15,
+    color: 'rgba(255, 255, 255, 0.9)',
+    marginBottom: 6,
+  },
+  techniqueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  techniqueName: {
+    fontFamily: 'Poppins-Regular',
+    fontSize: 16,
+    color: '#FFFFFF',
+    marginRight: 6,
+  },
+  infoIcon: {
+    fontSize: 16,
+    color: 'rgba(255, 255, 255, 0.7)',
+  },
+  techniqueDivider: {
+    width: 200,
+    height: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.3)',
+    marginTop: 4,
   },
   
   // Completion Screen
